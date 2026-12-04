@@ -14,6 +14,32 @@ This builds the backend, runs the bundled sample through the real audit engine, 
 
 On the development Windows machine, the installed JDK is also available as `& "$env:USERPROFILE\oracleJdk-25\bin\java.exe" Build.java demo` in PowerShell.
 
+## Repository layout
+
+```text
+yubi-challenge-4/
+├── README.md       # Architecture, evaluator demo, and operating commands
+├── SUBMISSION.md   # Eight-section engineering submission
+├── Dockerfile      # Pinned production image for React and Spring Boot
+├── src/            # Java auditor, worker, and Spring REST API
+└── tests/          # Unit, edge-case, invariant, and HTTP/CORS checks
+```
+
+Supporting files include `frontend/` for React and its npm lockfile, `samples/` for evaluator data, and the pinned Maven Wrapper for the Spring build.
+
+The CLI, worker, and Spring endpoints share the same event parser and per-call policy engine. The worker publishes completed TSV reports to disk. React sends uploads to the API and retrieves saved reports through the same API. In the container, Spring serves the compiled UI and the API on the same origin. In split development mode, the API permits only the configured React origin through CORS.
+
+## Production container
+
+Use a modern Docker installation with BuildKit and run these commands from the repository root.
+
+```sh
+docker build -t yubi-voice-audit .
+docker run --rm -p 127.0.0.1:8080:8080 yubi-voice-audit
+```
+
+Open http://localhost:8080 for the dashboard. To review reports from a separate worker, mount its audit directory read-only at `/app/audit-data` and make the report files readable by UID 10001. Start the worker with `java Build.java monitor` as shown below. The dependency-free evaluator demo is the timed command above.
+
 ## Audit new data
 
 ```sh
@@ -46,11 +72,24 @@ Tests cover the report, permission boundaries, evidence gaps, malformed rows, in
 The auditor parses rows as they arrive, advances a state machine per call, and retains compact call state to detect records after an apparent end. It runs in O(events + calls + findings) time and O(calls + findings + largest input line) space. This is an event audit. Its guarantees depend on trustworthy instrumentation for identity verification, risk detection, and action logging. Detecting missing calls or fabricated telemetry requires reconciliation with an independent call registry or trusted event producer.
 
 ## Web review workspace
-Run `java Build.java web` with the pinned JDK, then open http://127.0.0.1:8765.
-The dashboard runs the bundled sample on startup. Upload a complete TSV event export
-(up to 8 MiB), filter findings by call ID or policy, and download the full audit report.
-The local HTTP service uses the same strict UTF-8 decoder and auditor as the CLI. It processes uploads in memory. Malformed uploads return HTTP 400. Uploads above 8 MiB return HTTP 413.
-Use the CLI for larger files.
+The React dashboard runs on http://localhost:5173. Spring Boot serves its API on http://127.0.0.1:8080/api. Start the server and UI in separate terminals with JDK 25.0.2 on PATH and Node.js 26.13.1 available.
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+On Unix, use `./mvnw spring-boot:run`.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+React uses `GET /api/sample.tsv`, `POST /api/audit` with a raw TSV body, `GET /api/reports`, and `GET /api/reports/{filename}`. The same strict UTF-8 decoder and auditor handle CLI and API input. Malformed uploads return 400. Uploads above 8 MiB return 413. Use the CLI for larger files. The dashboard runs the bundled sample on startup and supports uploads, filters, pagination, saved reports, and downloads.
+
+The API binds to loopback. Spring CORS permits GET and POST with Content-Type from the exact origin `http://localhost:5173`. To change the UI origin, set `AUDIT_ALLOWED_ORIGIN` before starting Spring. Set `VITE_API_URL` before starting or building the UI for a different API URL. A custom worker root can be shared with Spring by setting `AUDIT_DATA_DIRECTORY` to that root. Use trusted local access for both services.
+
+Run `.\mvnw.cmd test` on Windows or `./mvnw test` on Unix for the Spring HTTP/CORS integration tests. Run `npm --prefix frontend run build` to build the React assets. The Maven Wrapper pins Maven 3.9.16 and checks its distribution SHA-256. The Spring Boot parent pins the backend packages. npm ci installs the versions in the frontend lockfile. The evaluator CLI demo has no dependency downloads.
 
 ## Continuous monitoring
 
@@ -89,3 +128,5 @@ Rename-Item "audit-data/inbox/$exportName.part" "$exportName.tsv"
 ```
 
 Open **Completed monitoring runs**, refresh the list, and open the report. Filter to call `bad`. Sequence 2 identifies recording without active consent. Download returns the full TSV regardless of the active filter or page. The saved report is available after the next scan and processing. Manual refresh controls when the dashboard lists it. See the [verification matrix and performance evidence](VERIFICATION.md).
+
+The audit CLI also accepts a ZIP containing one call-event TSV. It checks TSV headers and streams the matching export without extracting files. If several exports match, audit each separately. The browser accepts individual TSV files.

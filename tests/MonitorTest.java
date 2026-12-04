@@ -1,3 +1,5 @@
+package yubi.audit;
+
 import java.nio.file.*;
 import java.util.Comparator;
 
@@ -7,7 +9,7 @@ class MonitorTest {
         Path javaExecutable = Path.of(System.getProperty("java.home"), "bin", executable);
         try (var channel = worker.lockChannel(); var lock = channel.lock()) {
             var child = new ProcessBuilder(javaExecutable.toString(), "-cp", System.getProperty("java.class.path"),
-                    "Monitor", "--once", worker.root.toString()).redirectErrorStream(true).start();
+                    "yubi.audit.Monitor", "--once", worker.root.toString()).redirectErrorStream(true).start();
             if (!child.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
                 child.destroyForcibly();
                 throw new AssertionError("Competing worker did not stop");

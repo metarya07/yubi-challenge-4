@@ -18,11 +18,11 @@ A compliance operator atomically publishes an immutable export containing comple
 
 ## 3. User Interface Design wherever applicable
 
-The browser workspace runs the same auditor on sample or uploaded events, filters findings by call and rule, and exports the full report. The Java CLI accepts a UTF-8 TSV export and emits a TSV summary followed by findings. Invalid rows produce a line-numbered error and a nonzero exit code. Successful runs expose flagged counts for automation. The demo compares the real audit output with a checked-in expected report.
+The React workspace calls a loopback Spring Boot API to run samples, audit TSV uploads, filter findings, and download complete reports. CORS allows the configured React origin. The Java CLI accepts a UTF-8 TSV export and emits a TSV summary followed by findings. Invalid rows produce a line-numbered error and a nonzero exit code. Successful runs expose flagged counts for automation. The demo compares the real audit output with a checked-in expected report.
 
 ## 4. System Architecture & Technical Approach
 
-Buffered parsing feeds a single-threaded, per-call state machine. A linked hash map provides expected constant-time lookup for interleaved call IDs and deterministic ordering for final checks. The execution path uses the JDK 25.0.2 compiler and standard library. Runtime grows with rows, calls, and findings.
+Buffered parsing feeds a single-threaded, per-call state machine. A linked hash map provides expected constant-time lookup for interleaved call IDs and deterministic ordering for final checks. The shared auditor and worker use the JDK 25.0.2 standard library. Spring exposes the same engine without changing the dependency-free evaluator command. Runtime grows with rows, calls, and findings.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 

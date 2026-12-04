@@ -1,6 +1,6 @@
 # Verification matrix
 
-Run `java Build.java test` for the Java suite. Browser checks used Edge with Playwright CLI 0.1.25. Expectations come from the contract, golden TSV, or independent prefix oracle.
+Run `java Build.java test` for the engine and worker and `./mvnw test` (Windows: `.\mvnw.cmd test`) for the Spring HTTP/CORS checks. Browser checks used Edge with Playwright CLI 0.1.25. Expectations come from the contract, golden TSV, or independent prefix oracle.
 
 | Condition | Expected result | Executed check | Observed |
 | --- | --- | --- | --- |
@@ -40,3 +40,7 @@ Windows 11 build 26340, Ryzen 9 7940HS, 16 logical CPUs, approximately 15.2 GiB 
 | 1,000,000 | 4,525.6 ms | 220,965 | 4,112.1 ms | 408.9 ms | 2.3 ms |
 
 Stages have independent medians. Read and parse dominated at 10×. The separate 55-call live check took 1.979 s from atomic inbox rename to HTTP availability, including worker and observer polling. The operator refreshes the saved-report list. The automated worker test prints the duration of an immediate 100,000-call scan and durable publication. Tests exercised the web upload limit. They did not exhaust heap at measured sizes or simulate power loss.
+
+## React and Spring Boot migration
+
+The Spring integration test ran 14 HTTP contract checks and three CORS checks. It verified preflight and an approved cross-origin request for http://localhost:5173 and HTTP 403 without an allow-origin header for an unlisted origin. An Edge run at the React origin verified the sample, malformed-input recovery, upload, filtering, pagination, saved worker report, and a byte-identical download through the Spring API. The engine benchmarks above measure the shared auditor rather than React or Spring request latency.
