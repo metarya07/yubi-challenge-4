@@ -12,8 +12,9 @@ class Build {
         String mode = args.length == 0 ? "demo" : args[0];
         String[] sources = switch (mode) {
             case "demo", "audit" -> new String[]{"src/Audit.java"};
-            case "web" -> new String[]{"src/Audit.java", "src/Web.java"};
-            case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java"};
+            case "monitor" -> new String[]{"src/Audit.java", "src/Monitor.java"};
+            case "web" -> new String[]{"src/Audit.java", "src/Web.java", "src/Monitor.java"};
+            case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java", "src/Monitor.java", "tests/MonitorTest.java", "tests/Benchmark.java"};
             case "benchmark" -> new String[]{"src/Audit.java", "tests/Benchmark.java"};
             default -> throw new IllegalArgumentException("Expected demo, audit, web, test, or benchmark");
         };
@@ -32,6 +33,10 @@ class Build {
             case "audit" -> {
                 if (args.length != 2) throw new IllegalArgumentException("Usage: java Build.java audit <events.tsv>");
                 command.addAll(java.util.List.of("Audit", args[1]));
+            }
+            case "monitor" -> {
+                command.add("Monitor");
+                command.addAll(Arrays.asList(args).subList(1, args.length));
             }
             case "web" -> command.add("Web");
             case "test" -> command.add("AuditTest");

@@ -15,19 +15,19 @@ function render() {
   el("prev").disabled = page === 0;
   el("next").disabled = start + pageSize >= filtered.length;
 }
-async function run(file) {
-  el("sample").disabled = el("upload").disabled = true;
+async function run(file, saved) {
+  el("openReport").disabled = el("sample").disabled = el("upload").disabled = true;
   el("results").hidden = true;
   el("status").textContent = "Auditing call events…";
   try {
     if (file && file.size > 8 * 1024 * 1024) throw Error("File exceeds 8 MiB.");
     let body = file;
-    if (!body) {
+    if (!body && !saved) {
       const sample = await fetch("/sample.tsv");
       if (!sample.ok) throw Error("Sample could not be loaded.");
       body = await sample.text();
     }
-    const response = await fetch("/audit", {method:"POST", body});
+    const response = saved ? await fetch("/reports/" + saved) : await fetch("/audit", {method:"POST", body});
     const text = await response.text();
     if (!response.ok) throw Error(text);
     report = text;
@@ -46,10 +46,10 @@ async function run(file) {
     for (const rule of [...new Set(findings.map(row => row[2]))].sort()) el("rule").add(new Option(rule.replaceAll("_"," ").toLowerCase(),rule));
     el("count").textContent = findings.length + " findings across " + flagged + " flagged calls";
     el("query").value = ""; page = 0; render();
-    el("status").textContent = "Audit complete · " + (file ? file.name : "Bundled sample");
+    el("status").textContent = "Audit complete · " + (saved || (file ? file.name : "Bundled sample"));
     el("results").hidden = false;
   } catch (error) { el("status").textContent = "Audit failed · " + error.message; }
-  finally { el("sample").disabled = el("upload").disabled = false; }
+  finally { el("sample").disabled = el("upload").disabled = false; el("openReport").disabled = !el("saved").value; }
 }
 el("sample").onclick = () => run();
 el("upload").onclick = () => el("file").click();
@@ -63,3 +63,20 @@ el("download").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url),1000);
 };
 run();
+async function refreshHistory() {
+  const select = el("saved");
+  try {
+    const response = await fetch("/reports");
+    if (!response.ok) throw Error();
+    const ids = (await response.text()).split("\n").filter(Boolean);
+    select.replaceChildren(...ids.map(id => new Option(id.slice(0, 16), id)));
+    el("historyStatus").textContent = ids.length + " saved reports";
+  } catch {
+    select.replaceChildren();
+    el("historyStatus").textContent = "Could not load monitoring history.";
+  }
+  el("openReport").disabled = !select.value || el("sample").disabled;
+}
+el("refresh").onclick = refreshHistory;
+el("openReport").onclick = () => run(null, el("saved").value);
+refreshHistory();

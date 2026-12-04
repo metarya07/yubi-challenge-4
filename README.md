@@ -51,3 +51,29 @@ The dashboard runs the bundled sample on startup. Upload a complete TSV event ex
 (up to 8 MiB), filter findings by call ID or policy, and download the full audit report.
 The local HTTP service uses the same auditor as the CLI and processes uploads in memory.
 Use the CLI for larger files.
+
+## Continuous monitoring
+
+Start the single worker with `java Build.java monitor`. The worker scans
+`audit-data/inbox` every two seconds. A producer writes a complete UTF-8 export
+under a unique temporary name in that directory, closes it, then renames it to
+a unique .tsv name on the same filesystem. Published inputs must be immutable.
+Each export contains complete calls; assign a call to one export only.
+For a scheduled job use `java Build.java monitor --once`.
+An optional final argument overrides the worker data directory; the dashboard
+reads the default directory. In the dashboard expand **Completed monitoring runs**
+and refresh to open the result. Manual web uploads are transient.
+
+The worker keys reports by policy version and SHA-256 of the exact input bytes.
+Accepted inputs move to archive; malformed inputs and their diagnostic go to
+rejected. The report is published by atomic rename before the input is retired.
+Restarting after publication reuses the existing report. A filesystem lock
+prevents two workers from consuming the same directory. Use a local volume with
+atomic rename support, and restrict its permissions to the operating team.
+Raw exports and results accumulate until the operator applies a retention policy.
+Increment the policy version when the rules change.
+
+The test command exercises staged files, malformed input, worker restart and
+replay, plus an end-to-end 100,000-call export. This deployment assumes a
+trusted single-host producer. Multi-host failover, user authentication and
+audit of raw audio require additional integration.

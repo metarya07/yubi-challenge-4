@@ -56,6 +56,7 @@ class AuditTest {
             check(expected.getMessage().contains("header"), "invalid header rejected");
         }
         stress();
+        MonitorTest.check();
         System.out.println(count + " checks passed");
     }
 

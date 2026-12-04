@@ -11,16 +11,36 @@ class Web {
             "/app.js", "web/app.js", "/style.css", "web/style.css", "/sample.tsv", "samples/calls.tsv");
 
     public static void main(String[] args) throws IOException {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 8765), 16);
+        HttpServer server;
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 8765), 16);
+        } catch (BindException busy) {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
+        }
         server.createContext("/", Web::handle);
         server.start();
-        System.out.println("Voice audit workspace: http://127.0.0.1:8765");
+        System.out.println("Voice audit workspace: http://127.0.0.1:" + server.getAddress().getPort());
     }
 
     private static void handle(HttpExchange x) throws IOException {
         try (x) {
             String path = x.getRequestURI().getPath();
-            if (path.equals("/audit") && x.getRequestMethod().equals("POST")) {
+            Path reports = Monitor.DEFAULT_ROOT.resolve("reports").resolve(Monitor.POLICY);
+            if (path.equals("/reports") && x.getRequestMethod().equals("GET")) {
+                String list = "";
+                if (Files.isDirectory(reports)) {
+                    try (var files = Files.list(reports)) {
+                        list = files.map(p -> p.getFileName().toString())
+                                .filter(name -> name.matches("[0-9a-f]{64}\\.tsv"))
+                                .sorted().collect(java.util.stream.Collectors.joining("\n"));
+                    }
+                }
+                reply(x, 200, "text/plain", list);
+            } else if (path.matches("/reports/[0-9a-f]{64}\\.tsv") && x.getRequestMethod().equals("GET")) {
+                Path report = reports.resolve(path.substring("/reports/".length()));
+                if (Files.isRegularFile(report)) reply(x, 200, "text/tab-separated-values", Files.readString(report));
+                else reply(x, 404, "text/plain", "Report unavailable.");
+            } else if (path.equals("/audit") && x.getRequestMethod().equals("POST")) {
                 byte[] data = x.getRequestBody().readNBytes(LIMIT + 1);
                 if (data.length > LIMIT) { reply(x, 413, "text/plain", "File exceeds 8 MiB."); return; }
                 try (var reader = new BufferedReader(new InputStreamReader(

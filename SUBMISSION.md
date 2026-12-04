@@ -39,3 +39,5 @@ Reading and parsing dominated at 342.7 ms and 3,468.9 ms respectively. Optimize 
 ## 8. AI Assistance Audit Log (Mandatory)
 
 OpenAI Codex assisted with implementation, tests, and documentation. Its first build launcher declared a variable named `java`, shadowing the `java` package in `java.util.List.of`. The source launcher failed at compilation. Renaming it to `javaExecutable` resolved the name collision. The demo then matched the expected TSV byte for byte after line-ending normalization, and all 28 checks passed.
+
+The continuous worker polls immutable completed exports, publishes policy-versioned reports by atomic rename, and quarantines malformed inputs. Content hashes make byte-identical replays idempotent after restart. Operators review saved reports in the dashboard. Calls must be complete within one export.

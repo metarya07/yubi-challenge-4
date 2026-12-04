@@ -34,7 +34,7 @@ class Benchmark {
         return values[values.length / 2] / 1_000_000.0;
     }
 
-    private static void generate(Path file, int calls) throws Exception {
+    static void generate(Path file, int calls) throws Exception {
         try (var out = Files.newBufferedWriter(file)) {
             out.write(Audit.HEADER + "\n");
             for (int i = 0; i < calls; i++) {
