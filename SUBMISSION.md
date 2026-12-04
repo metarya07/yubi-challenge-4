@@ -18,7 +18,7 @@ A compliance operator exports call events for a daily window, runs the audit, an
 
 ## 3. User Interface Design wherever applicable
 
-The Java CLI accepts a UTF-8 TSV export and emits a TSV summary followed by findings. Invalid rows produce a line-numbered error and a nonzero exit code. Successful runs expose flagged counts for automation. The demo compares the real audit output with a checked-in expected report.
+The browser workspace runs the same auditor on sample or uploaded events, filters findings by call and rule, and exports the full report. The Java CLI accepts a UTF-8 TSV export and emits a TSV summary followed by findings. Invalid rows produce a line-numbered error and a nonzero exit code. Successful runs expose flagged counts for automation. The demo compares the real audit output with a checked-in expected report.
 
 ## 4. System Architecture & Technical Approach
 

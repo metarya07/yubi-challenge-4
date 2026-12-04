@@ -12,9 +12,10 @@ class Build {
         String mode = args.length == 0 ? "demo" : args[0];
         String[] sources = switch (mode) {
             case "demo", "audit" -> new String[]{"src/Audit.java"};
+            case "web" -> new String[]{"src/Audit.java", "src/Web.java"};
             case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java"};
             case "benchmark" -> new String[]{"src/Audit.java", "tests/Benchmark.java"};
-            default -> throw new IllegalArgumentException("Expected demo, audit, test, or benchmark");
+            default -> throw new IllegalArgumentException("Expected demo, audit, web, test, or benchmark");
         };
         Path classes = Files.createDirectories(Path.of("build", "classes"));
         var compile = new ArrayList<>(java.util.List.of("-encoding", "UTF-8", "-d", classes.toString()));
@@ -32,6 +33,7 @@ class Build {
                 if (args.length != 2) throw new IllegalArgumentException("Usage: java Build.java audit <events.tsv>");
                 command.addAll(java.util.List.of("Audit", args[1]));
             }
+            case "web" -> command.add("Web");
             case "test" -> command.add("AuditTest");
             case "benchmark" -> command.add("Benchmark");
         }

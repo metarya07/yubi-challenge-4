@@ -1,0 +1,65 @@
+const el = id => document.getElementById(id);
+const pageSize = 50;
+let findings = [], report = "", page = 0;
+function render() {
+  const query = el("query").value.toLowerCase();
+  const filtered = findings.filter(([call,,rule]) =>
+    call.toLowerCase().includes(query) && (!el("rule").value || rule === el("rule").value));
+  const start = page * pageSize;
+  el("rows").replaceChildren();
+  for (const [call, sequence, rule] of filtered.slice(start, start + pageSize)) {
+    const row = el("rows").insertRow();
+    for (const value of [call, sequence, rule.replaceAll("_", " ").toLowerCase()]) row.insertCell().textContent = value;
+  }
+  el("range").textContent = filtered.length ? (start + 1) + "–" + Math.min(start + pageSize, filtered.length) + " of " + filtered.length : "No matching findings";
+  el("prev").disabled = page === 0;
+  el("next").disabled = start + pageSize >= filtered.length;
+}
+async function run(file) {
+  el("sample").disabled = el("upload").disabled = true;
+  el("results").hidden = true;
+  el("status").textContent = "Auditing call events…";
+  try {
+    if (file && file.size > 8 * 1024 * 1024) throw Error("File exceeds 8 MiB.");
+    let body = file;
+    if (!body) {
+      const sample = await fetch("/sample.tsv");
+      if (!sample.ok) throw Error("Sample could not be loaded.");
+      body = await sample.text();
+    }
+    const response = await fetch("/audit", {method:"POST", body});
+    const text = await response.text();
+    if (!response.ok) throw Error(text);
+    report = text;
+    const lines = text.trimEnd().split("\n");
+    const [calls,events,clean,flagged] = lines[1].split("\t");
+    findings = lines.slice(3).map(line => line.split("\t"));
+    el("metrics").replaceChildren();
+    for (const [label,value] of [["Audited calls",calls],["Events reviewed",events],["Clean calls",clean],["Flagged calls",flagged]]) {
+      const card = document.createElement("div");
+      card.className = "metric";
+      const title = document.createElement("span"), number = document.createElement("strong");
+      title.textContent = label; number.textContent = Number(value).toLocaleString();
+      card.append(title,number); el("metrics").append(card);
+    }
+    el("rule").replaceChildren(new Option("All rules",""));
+    for (const rule of [...new Set(findings.map(row => row[2]))].sort()) el("rule").add(new Option(rule.replaceAll("_"," ").toLowerCase(),rule));
+    el("count").textContent = findings.length + " findings across " + flagged + " flagged calls";
+    el("query").value = ""; page = 0; render();
+    el("status").textContent = "Audit complete · " + (file ? file.name : "Bundled sample");
+    el("results").hidden = false;
+  } catch (error) { el("status").textContent = "Audit failed · " + error.message; }
+  finally { el("sample").disabled = el("upload").disabled = false; }
+}
+el("sample").onclick = () => run();
+el("upload").onclick = () => el("file").click();
+el("file").onchange = event => { const file = event.target.files[0]; event.target.value = ""; if (file) run(file); };
+for (const id of ["query","rule"]) el(id).oninput = () => { page = 0; render(); };
+el("prev").onclick = () => { page--; render(); };
+el("next").onclick = () => { page++; render(); };
+el("download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([report],{type:"text/tab-separated-values"}));
+  const link = document.createElement("a"); link.href = url; link.download = "voice-audit.tsv"; link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+run();
