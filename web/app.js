@@ -1,6 +1,18 @@
 const el = id => document.getElementById(id);
 const pageSize = 50;
 let findings = [], report = "", page = 0;
+const explanations = {
+  INVALID_ORDER: "Evidence gap: sequence or timestamp is invalid. Later events for this call were skipped.",
+  INVALID_START: "Evidence gap: the call does not have exactly one opening START. Later events were skipped.",
+  AFTER_END: "Evidence gap: an event followed END. Later events were skipped.",
+  MISSING_END: "Evidence gap: the export does not show how the call ended.",
+  UNCONFIRMED_ESCALATION: "Evidence gap: escalation remains unconfirmed because the call is incomplete.",
+  CONSENT_BEFORE_DISCLOSURE: "Violation: consent was logged before automated-agent disclosure.",
+  RECORD_WITHOUT_CONSENT: "Violation: recording occurred without active consent.",
+  UNSAFE_SHARE: "Violation: sensitive sharing lacked permission or occurred during risk or handoff.",
+  UNSAFE_ACTION: "Violation: a consequential action lacked permission or occurred during risk or handoff.",
+  MISSING_ESCALATION: "Violation: the call ended with an unresolved high-risk signal."
+};
 function render() {
   const query = el("query").value.toLowerCase();
   const filtered = findings.filter(([call,,rule]) =>
@@ -9,7 +21,7 @@ function render() {
   el("rows").replaceChildren();
   for (const [call, sequence, rule] of filtered.slice(start, start + pageSize)) {
     const row = el("rows").insertRow();
-    for (const value of [call, sequence, rule.replaceAll("_", " ").toLowerCase()]) row.insertCell().textContent = value;
+    for (const value of [call, sequence, explanations[rule] || rule]) row.insertCell().textContent = value;
   }
   el("range").textContent = filtered.length ? (start + 1) + "–" + Math.min(start + pageSize, filtered.length) + " of " + filtered.length : "No matching findings";
   el("prev").disabled = page === 0;
@@ -35,7 +47,7 @@ async function run(file, saved) {
     const [calls,events,clean,flagged] = lines[1].split("\t");
     findings = lines.slice(3).map(line => line.split("\t"));
     el("metrics").replaceChildren();
-    for (const [label,value] of [["Audited calls",calls],["Events reviewed",events],["Clean calls",clean],["Flagged calls",flagged]]) {
+    for (const [label,value] of [["Calls in export",calls],["Events received",events],["Clean calls",clean],["Flagged calls",flagged]]) {
       const card = document.createElement("div");
       card.className = "metric";
       const title = document.createElement("span"), number = document.createElement("strong");

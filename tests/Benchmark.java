@@ -79,6 +79,12 @@ class Benchmark {
                 || report.findings().size() != calls / 20 || result.isEmpty()) {
             throw new AssertionError("Benchmark produced unexpected audit totals");
         }
+        for (int index = 0; index < report.findings().size(); index++) {
+            var expected = new Audit.Finding("benchmark-" + index * 20, 4, "RECORD_WITHOUT_CONSENT");
+            if (!expected.equals(report.findings().get(index))) {
+                throw new AssertionError("Unexpected finding at index " + index);
+            }
+        }
         return new long[]{endReport - start, endRead - start - auditNs[0],
                 auditNs[0] + endAudit - endRead, endReport - endAudit};
     }

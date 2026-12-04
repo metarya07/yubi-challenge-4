@@ -46,18 +46,30 @@ final class Audit {
     }
 
     static void read(BufferedReader input, java.util.function.Consumer<Event> consumer) throws IOException {
-        if (!HEADER.equals(input.readLine())) throw new IllegalArgumentException("Invalid TSV header");
-        long lineNumber = 1;
-        String line;
-        while ((line = input.readLine()) != null) consumer.accept(parse(line, ++lineNumber));
+        try {
+            if (!HEADER.equals(input.readLine())) throw new IllegalArgumentException("Invalid TSV header");
+            long lineNumber = 1;
+            String line;
+            while ((line = input.readLine()) != null) consumer.accept(parse(line, ++lineNumber));
+        } catch (java.nio.charset.CharacterCodingException invalid) {
+            throw new IllegalArgumentException("Input must be valid UTF-8 without a BOM.");
+        }
+    }
+
+    static Report audit(BufferedReader input) throws IOException {
+        var auditor = new Auditor();
+        read(input, auditor::accept);
+        return auditor.finish();
+    }
+
+    static BufferedReader utf8(java.io.InputStream input) {
+        return new BufferedReader(new java.io.InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()));
     }
 
     static Report audit(Path path) throws IOException {
-        var auditor = new Auditor();
-        try (var input = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            read(input, auditor::accept);
+        try (var input = utf8(Files.newInputStream(path))) {
+            return audit(input);
         }
-        return auditor.finish();
     }
 
     static final class Auditor {
@@ -142,7 +154,7 @@ final class Audit {
             calls.forEach((id, call) -> {
                 if (!call.invalid && !call.ended) {
                     flag(call, id, call.last, "MISSING_END");
-                    if (call.risk) flag(call, id, call.last, "MISSING_ESCALATION");
+                    if (call.risk) flag(call, id, call.last, "UNCONFIRMED_ESCALATION");
                 }
             });
             return new Report(calls.size(), events, calls.size() - flagged, List.copyOf(findings));

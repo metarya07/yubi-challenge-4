@@ -23,7 +23,7 @@ class AuditTest {
                 run("START", "DISCLOSE", "VERIFY", "HIGH_RISK", "SHARE", "ESCALATE", "ACTION", "HIGH_RISK", "END"),
                 1, 0, "5:UNSAFE_SHARE", "7:UNSAFE_ACTION");
         expect("completed handoff", run("START", "DISCLOSE", "HIGH_RISK", "ESCALATE", "END"), 1, 1);
-        expect("truncated call", run("START", "HIGH_RISK"), 1, 0, "2:MISSING_END", "2:MISSING_ESCALATION");
+        expect("truncated call", run("START", "HIGH_RISK"), 1, 0, "2:MISSING_END", "2:UNCONFIRMED_ESCALATION");
         expect("trailing event", run("START", "END", "RECORD", "END"), 1, 0, "3:AFTER_END");
         expect("missing start", run("DISCLOSE", "END"), 1, 0, "1:INVALID_START");
         expect("duplicate start", run("START", "START", "END"), 1, 0, "2:INVALID_START");
@@ -56,8 +56,10 @@ class AuditTest {
             check(expected.getMessage().contains("header"), "invalid header rejected");
         }
         stress();
+        ContractTest.run();
         MonitorTest.check();
-        System.out.println(count + " checks passed");
+        WebTest.run();
+        System.out.println(count + " core checks passed");
     }
 
     private static void stress() {
@@ -72,6 +74,10 @@ class AuditTest {
         var report = auditor.finish();
         check(report.calls() == 100_000 && report.events() == 200_100 && report.clean() == 99_900
                 && report.findings().size() == 100, "100,000 interleaved calls");
+        for (int index = 0; index < report.findings().size(); index++) {
+            var expected = new Audit.Finding("stress-" + (99 - index) * 1000, 2, "RECORD_WITHOUT_CONSENT");
+            if (!expected.equals(report.findings().get(index))) throw new AssertionError("Interleaved finding " + index);
+        }
     }
 
     private static String row(String id, int sequence, int second, String kind) {

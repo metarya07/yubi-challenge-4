@@ -14,9 +14,10 @@ class Build {
             case "demo", "audit" -> new String[]{"src/Audit.java"};
             case "monitor" -> new String[]{"src/Audit.java", "src/Monitor.java"};
             case "web" -> new String[]{"src/Audit.java", "src/Web.java", "src/Monitor.java"};
-            case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java", "src/Monitor.java", "tests/MonitorTest.java", "tests/Benchmark.java"};
+            case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java", "src/Monitor.java", "tests/MonitorTest.java",
+                    "tests/Benchmark.java", "tests/ContractTest.java", "src/Web.java", "tests/WebTest.java"};
             case "benchmark" -> new String[]{"src/Audit.java", "tests/Benchmark.java"};
-            default -> throw new IllegalArgumentException("Expected demo, audit, web, test, or benchmark");
+            default -> throw new IllegalArgumentException("Expected demo, audit, monitor, web, test, or benchmark");
         };
         Path classes = Files.createDirectories(Path.of("build", "classes"));
         var compile = new ArrayList<>(java.util.List.of("-encoding", "UTF-8", "-d", classes.toString()));

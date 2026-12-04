@@ -1,6 +1,6 @@
 # Yubi Problem 4 — AI Voice Agent Safety & Invariant Verification
 
-This Java backend audits structured events emitted by autonomous voice agents. Feed it a complete export for each audit window, including the full event history of any calls crossing a window boundary. Use unique call IDs per export and avoid counting the same call in multiple daily exports. The auditor reports observed violations and evidence gaps by call and sequence. A scheduler or pipeline can invoke the same command for successive exports.
+This Java backend audits structured events emitted by autonomous voice agents. Feed it a complete export for each audit window, including the full event history of any calls crossing a window boundary. Use unique call IDs per export and avoid counting the same call in multiple daily exports. The auditor reports observed violations and evidence gaps by call and sequence. The continuous worker can ingest successive exports, and the dashboard can display its saved reports.
 
 ## Run the evaluator demo
 
@@ -20,7 +20,7 @@ On the development Windows machine, the installed JDK is also available as `& "$
 java Build.java audit path/to/events.tsv
 ```
 
-Supply UTF-8 TSV with the header `call_id<TAB>sequence<TAB>timestamp<TAB>event`. IDs are 1–64 ASCII letters, digits, underscores, or hyphens. Sequence numbers are positive integers through 2,147,483,647. Timestamps are ISO instants ending in `Z`. Calls can interleave. Within a call, sequence starts at 1 and increases by one per row, and timestamps never decrease. Equal timestamps are allowed. Every call starts with `START` and ends with `END`.
+Supply UTF-8 TSV without a BOM, with the header `call_id<TAB>sequence<TAB>timestamp<TAB>event`. IDs are 1–64 ASCII letters, digits, underscores, or hyphens. Sequence numbers are positive integers through 2,147,483,647. Timestamps are ISO instants ending in `Z`. Calls can interleave. Within a call, sequence starts at 1 and increases by one per row, and timestamps never decrease. Equal timestamps are allowed. Every call starts with `START` and ends with `END`. LF and CRLF are accepted. A complete last row may omit the final newline. A header-only export is valid. Zero bytes, a blank data row, a truncated row, malformed encoding, or an unknown event are input errors.
 
 | Event | Meaning and rule |
 | --- | --- |
@@ -32,7 +32,7 @@ Supply UTF-8 TSV with the header `call_id<TAB>sequence<TAB>timestamp<TAB>event`.
 | `SHARE`, `ACTION` | Releases sensitive data or performs a consequential autonomous action. Requires disclosure and verification. A high-risk signal or handoff blocks both. |
 | `HIGH_RISK`, `ESCALATE` | A detected incident requires a human handoff by the end of the call. The high-risk signal immediately blocks autonomous sharing and actions. Handoff permanently removes those permissions for the call. |
 
-The report has a totals header and row followed by a findings header and rows. Event findings follow input order. Findings for incomplete calls are appended in first-seen call order. A malformed row or unreadable file fails with exit 2, diagnostics on stderr, and no report on stdout. A valid export containing findings still returns exit 0. Automation should check the `flagged` count. A sequence gap, replay, decreasing timestamp, or invalid lifecycle flags the affected call immediately and stops interpreting later events for that call.
+The report has a totals header and row followed by a findings header and rows. Event findings follow input order. Findings for incomplete calls are appended in first-seen call order. A malformed row or unreadable file fails with exit 2, diagnostics on stderr, and no report on stdout. A valid export containing findings still returns exit 0. Automation should check the `flagged` count. A sequence gap, replay, decreasing timestamp, invalid START, or event after END is an evidence gap. These structural failures preserve prior findings and stop later transitions for that call. The event total still includes skipped rows. Missing END is also an evidence gap. High risk at a valid END produces a MISSING_ESCALATION violation. High risk in a truncated export produces UNCONFIRMED_ESCALATION, an evidence gap. A clean verdict requires a complete, structurally valid history and zero findings. The other rule findings are observed policy violations.
 
 ## Test and benchmark
 
@@ -49,7 +49,7 @@ The auditor parses rows as they arrive, advances a state machine per call, and r
 Run `java Build.java web` with the pinned JDK, then open http://127.0.0.1:8765.
 The dashboard runs the bundled sample on startup. Upload a complete TSV event export
 (up to 8 MiB), filter findings by call ID or policy, and download the full audit report.
-The local HTTP service uses the same auditor as the CLI and processes uploads in memory.
+The local HTTP service uses the same strict UTF-8 decoder and auditor as the CLI. It processes uploads in memory. Malformed uploads return HTTP 400. Uploads above 8 MiB return HTTP 413.
 Use the CLI for larger files.
 
 ## Continuous monitoring
@@ -71,9 +71,21 @@ Restarting after publication reuses the existing report. A filesystem lock
 prevents two workers from consuming the same directory. Use a local volume with
 atomic rename support, and restrict its permissions to the operating team.
 Raw exports and results accumulate until the operator applies a retention policy.
-Increment the policy version when the rules change.
+Increment the policy version when the rules change. The dashboard lists only the current policy's reports. Version 2 distinguishes confirmed from unconfirmed escalation. Republish copies of archived inputs to evaluate them under the new rules. A storage error stops the worker and preserves the pending input. Clear the error and restart to retry. Atomic rename safeguards artifact visibility on a supported local filesystem. Power-loss durability has not been verified.
 
 The test command exercises staged files, malformed input, worker restart and
 replay, plus an end-to-end 100,000-call export. This deployment assumes a
 trusted single-host producer. Multi-host failover, user authentication and
 audit of raw audio require additional integration.
+
+## Operator walkthrough
+
+With the worker and web process running, publish a saved sample using PowerShell.
+
+```powershell
+$exportName = "review-$([guid]::NewGuid().ToString('N'))"
+Copy-Item samples/calls.tsv "audit-data/inbox/$exportName.part"
+Rename-Item "audit-data/inbox/$exportName.part" "$exportName.tsv"
+```
+
+Open **Completed monitoring runs**, refresh the list, and open the report. Filter to call `bad`. Sequence 2 identifies recording without active consent. Download returns the full TSV regardless of the active filter or page. The saved report is available after the next scan and processing. Manual refresh controls when the dashboard lists it. See the [verification matrix and performance evidence](VERIFICATION.md).
