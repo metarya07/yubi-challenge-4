@@ -7,17 +7,17 @@ COPY frontend/src ./src
 ENV VITE_API_URL=/api
 RUN npm run build
 
+FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS maven-toolchain
+
 FROM eclipse-temurin:25.0.2_10-jdk-jammy@sha256:66d861051c68d11df129f04ff7a2c6aac3974ae0da7cff9b4b438c8765a0e536 AS backend-build
-ADD --checksum=sha256:5af3b743dd8b876b5c45da33b676251e5f1687712644abb4ee519ca56e1d89ce https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip /tmp/maven.zip
-WORKDIR /opt/maven
-RUN jar --extract --file /tmp/maven.zip
+COPY --from=maven-toolchain /usr/share/maven/ /opt/maven/
 WORKDIR /workspace/src
 COPY pom.xml ./
 COPY backend ./backend
 COPY resources ./resources
 COPY --from=fixtures /calls.tsv /workspace/tests/fixtures/calls.tsv
 COPY --from=frontend-build /workspace/frontend/dist/ ./resources/static/
-RUN sh /opt/maven/apache-maven-3.9.16/bin/mvn -B -Dmaven.test.skip=true package
+RUN sh /opt/maven/bin/mvn -B -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:25.0.2_10-jre-jammy@sha256:d36843a6f1af5d0aca01ef3d926e2220444eb19fe38e1b23cef3d663ef29b306 AS runtime
 WORKDIR /app
