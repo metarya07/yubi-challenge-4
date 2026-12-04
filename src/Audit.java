@@ -1,3 +1,5 @@
+package yubi.audit;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +49,14 @@ final class Audit {
 
     static void read(BufferedReader input, java.util.function.Consumer<Event> consumer) throws IOException {
         try {
-            if (!HEADER.equals(input.readLine())) throw new IllegalArgumentException("Invalid TSV header");
+            String header = input.readLine();
+            if (!HEADER.equals(header)) {
+                boolean entityData = "entity_id\tbusiness_name\tbusiness_address\tcountry".equals(header)
+                        || "source1_entity_id\tmatched_entity_ids".equals(header);
+                String detail = entityData ? "Business entity-matching data detected. " : "";
+                throw new IllegalArgumentException(detail + "Invalid TSV header. Expected tab-separated "
+                        + "call_id, sequence, timestamp, event. See samples/calls.tsv.");
+            }
             long lineNumber = 1;
             String line;
             while ((line = input.readLine()) != null) consumer.accept(parse(line, ++lineNumber));
@@ -67,6 +76,33 @@ final class Audit {
     }
 
     static Report audit(Path path) throws IOException {
+        if (path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+            try (var zip = new java.util.zip.ZipFile(path.toFile())) {
+                java.util.zip.ZipEntry selected = null;
+                int tables = 0;
+                boolean entityData = false;
+                var entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    var entry = entries.nextElement();
+                    if (entry.isDirectory() || !entry.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".tsv")) continue;
+                    tables++;
+                    try (var stream = zip.getInputStream(entry)) {
+                        String prefix = new String(stream.readNBytes(128), StandardCharsets.US_ASCII);
+                        String header = prefix.split("[\r\n]", 2)[0];
+                        entityData |= header.equals("entity_id\tbusiness_name\tbusiness_address\tcountry")
+                                || header.equals("source1_entity_id\tmatched_entity_ids");
+                        if (!HEADER.equals(header)) continue;
+                    }
+                    if (selected != null) throw new IllegalArgumentException("Multiple call-event TSVs found. Audit each export separately.");
+                    selected = entry;
+                }
+                if (selected == null) throw new IllegalArgumentException("Checked " + tables
+                        + " TSV files. No call-event export found. "
+                        + (entityData ? "Business entity-matching data detected. " : "")
+                        + "Supply call_id, sequence, timestamp, event as tab-separated columns. See samples/calls.tsv.");
+                try (var input = utf8(zip.getInputStream(selected))) { return audit(input); }
+            }
+        }
         try (var input = utf8(Files.newInputStream(path))) {
             return audit(input);
         }

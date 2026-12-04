@@ -1,4 +1,8 @@
-import com.sun.net.httpserver.HttpServer;
+package yubi.audit;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -6,12 +10,14 @@ import java.nio.file.*;
 import java.util.Comparator;
 
 class WebTest {
-    static void run() throws Exception {
-        Path root = Files.createTempDirectory(Path.of("build"), "web-test-");
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        Web.serve(server, root);
-        try (var client = HttpClient.newHttpClient()) {
-            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+    @Test
+    void auditReportsLimitsAndCors() throws Exception {
+        Path root = Files.createTempDirectory("yubi-web-test-");
+        try (var context = new SpringApplicationBuilder(AuditApplication.class).run(
+                "--server.port=0", "--audit.data-directory=" + root, "--spring.main.banner-mode=off");
+             var client = HttpClient.newHttpClient()) {
+            int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
+            String base = "http://127.0.0.1:" + port + "/api";
             String expected = Files.readString(Path.of("samples/expected.tsv")).replace("\r\n", "\n");
             byte[] sample = Files.readAllBytes(Path.of("samples/calls.tsv"));
             expect(client, base + "/audit", sample, 200, expected);
@@ -27,22 +33,47 @@ class WebTest {
             expect(client, base + "/reports", null, 200, id + ".tsv");
             expect(client, base + "/reports/" + id + ".tsv", null, 200, expected);
             expect(client, base + "/reports/" + "0".repeat(64) + ".tsv", null, 404, "Report unavailable.");
-            expect(client, base + "/audit", null, 405, "Method requires POST.");
-            expect(client, base + "/sample.tsv", new byte[0], 405, "Method requires GET.");
+            expect(client, base + "/audit", null, 405, null);
+            expect(client, base + "/sample.tsv", new byte[0], 405, null);
+            expect(client, base + "/sample.tsv", null, 200, new String(sample, StandardCharsets.UTF_8));
+            checkCors(client, base);
 
-            for (int size : new int[]{Web.LIMIT - 1, Web.LIMIT, Web.LIMIT + 1}) {
+            for (int size : new int[]{AuditController.LIMIT - 1, AuditController.LIMIT, AuditController.LIMIT + 1}) {
                 var large = largeExport(size);
-                expect(client, base + "/audit", large.bytes(), size > Web.LIMIT ? 413 : 200,
-                        size > Web.LIMIT ? "File exceeds 8 MiB." : ContractTest.EMPTY.replace(
+                expect(client, base + "/audit", large.bytes(), size > AuditController.LIMIT ? 413 : 200,
+                        size > AuditController.LIMIT ? "File exceeds 8 MiB." : ContractTest.EMPTY.replace(
                                 "0\t0\t0\t0\t0", "1\t" + large.events() + "\t1\t0\t0"));
             }
-            System.out.println("HTTP: 13 checks passed, including limit-1, limit, limit+1");
+            System.out.println("Spring HTTP: 14 contract checks and 3 CORS checks passed");
         } finally {
-            server.stop(0);
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void checkCors(HttpClient client, String base) throws Exception {
+        String origin = "http://localhost:5173";
+        var preflight = HttpRequest.newBuilder(URI.create(base + "/audit"))
+                .header("Origin", origin).header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "Content-Type")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        var allowed = client.send(preflight, HttpResponse.BodyHandlers.ofString());
+        ContractTest.require(allowed.statusCode() == 200
+                && allowed.headers().firstValue("Access-Control-Allow-Origin").orElse("").equals(origin)
+                && allowed.headers().firstValue("Access-Control-Allow-Methods").orElse("").contains("POST")
+                && allowed.headers().firstValue("Access-Control-Allow-Headers").orElse("").equalsIgnoreCase("Content-Type"),
+                "approved preflight");
+        var get = HttpRequest.newBuilder(URI.create(base + "/sample.tsv")).header("Origin", origin).build();
+        var response = client.send(get, HttpResponse.BodyHandlers.ofString());
+        ContractTest.require(response.statusCode() == 200
+                && response.headers().firstValue("Access-Control-Allow-Origin").orElse("").equals(origin),
+                "approved cross-origin request");
+        var forbidden = HttpRequest.newBuilder(URI.create(base + "/sample.tsv"))
+                .header("Origin", "http://localhost:9999").build();
+        var rejected = client.send(forbidden, HttpResponse.BodyHandlers.ofString());
+        ContractTest.require(rejected.statusCode() == 403
+                && rejected.headers().firstValue("Access-Control-Allow-Origin").isEmpty(), "rejected origin");
     }
 
     private record Upload(byte[] bytes, int events) {}
@@ -74,7 +105,7 @@ class WebTest {
         var request = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(15));
         if (data != null) request.POST(HttpRequest.BodyPublishers.ofByteArray(data));
         var result = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        ContractTest.require(result.statusCode() == status && result.body().equals(body), url + " expected " + status
+        ContractTest.require(result.statusCode() == status && (body == null || result.body().equals(body)), url + " expected " + status
                 + " received " + result.statusCode() + ": " + result.body());
         if (status == 405) ContractTest.require(result.headers().firstValue("Allow").isPresent(), "Allow header");
     }

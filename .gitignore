@@ -1,2 +1,5 @@
 /build/
 /audit-data/
+/target/
+/frontend/node_modules/
+/frontend/dist/

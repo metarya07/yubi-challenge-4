@@ -1,3 +1,5 @@
+package yubi.audit;
+
 import java.io.BufferedReader;
 import java.io.StringReader;
 import java.nio.file.Files;
@@ -58,7 +60,6 @@ class AuditTest {
         stress();
         ContractTest.run();
         MonitorTest.check();
-        WebTest.run();
         System.out.println(count + " core checks passed");
     }
 
