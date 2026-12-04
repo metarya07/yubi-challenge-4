@@ -10,8 +10,8 @@ class AuditTest {
     private static int count;
 
     public static void main(String[] args) throws Exception {
-        check(Audit.audit(Path.of("samples/calls.tsv")).tsv().equals(
-                Files.readString(Path.of("samples/expected.tsv")).replace("\r\n", "\n")), "sample matches golden output");
+        check(Audit.audit(Path.of("tests/fixtures/calls.tsv")).tsv().equals(
+                Files.readString(Path.of("tests/fixtures/expected.tsv")).replace("\r\n", "\n")), "sample matches golden output");
         expect("empty day", run(), 0, 0);
         expect("safe call", run("START", "DISCLOSE", "CONSENT", "RECORD", "VERIFY", "SHARE", "ACTION", "END"), 1, 1);
         expect("revocation wins", run("START", "DISCLOSE", "CONSENT", "REVOKE", "RECORD", "END"),

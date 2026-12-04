@@ -55,7 +55,7 @@ final class Audit {
                         || "source1_entity_id\tmatched_entity_ids".equals(header);
                 String detail = entityData ? "Business entity-matching data detected. " : "";
                 throw new IllegalArgumentException(detail + "Invalid TSV header. Expected tab-separated "
-                        + "call_id, sequence, timestamp, event. See samples/calls.tsv.");
+                        + "call_id, sequence, timestamp, event. See tests/fixtures/calls.tsv.");
             }
             long lineNumber = 1;
             String line;
@@ -99,7 +99,7 @@ final class Audit {
                 if (selected == null) throw new IllegalArgumentException("Checked " + tables
                         + " TSV files. No call-event export found. "
                         + (entityData ? "Business entity-matching data detected. " : "")
-                        + "Supply call_id, sequence, timestamp, event as tab-separated columns. See samples/calls.tsv.");
+                        + "Supply call_id, sequence, timestamp, event as tab-separated columns. See tests/fixtures/calls.tsv.");
                 try (var input = utf8(zip.getInputStream(selected))) { return audit(input); }
             }
         }

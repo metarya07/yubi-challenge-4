@@ -23,17 +23,24 @@
         </dependency>
     </dependencies>
     <build>
-        <sourceDirectory>src</sourceDirectory>
-        <testSourceDirectory>tests</testSourceDirectory>
+        <sourceDirectory>backend</sourceDirectory>
+        <testSourceDirectory>../tests</testSourceDirectory>
         <resources>
-            <resource><directory>src/resources</directory></resource>
-            <resource><directory>samples</directory><includes><include>calls.tsv</include></includes></resource>
+            <resource><directory>resources</directory></resource>
+            <resource><directory>../tests/fixtures</directory><includes><include>calls.tsv</include></includes></resource>
         </resources>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <configuration><mainClass>yubi.audit.AuditApplication</mainClass></configuration>
+                <configuration><mainClass>yubi.audit.AuditApplication</mainClass><workingDirectory>${project.basedir}/..</workingDirectory></configuration>
             </plugin>
         </plugins>
     </build>

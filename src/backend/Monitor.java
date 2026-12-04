@@ -8,7 +8,7 @@ import java.util.HexFormat;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 
 final class Monitor {
-    static final Path DEFAULT_ROOT = Path.of("audit-data");
+    static final Path DEFAULT_ROOT = Path.of("src", "audit-data");
     static final String POLICY = "voice-v2";
     final Path root, inbox, reports, archive, rejected;
 

@@ -13,7 +13,7 @@ class Benchmark {
     public static void main(String[] args) throws Exception {
         System.out.println("calls,events,flagged,median_total_ms,median_read_parse_ms,median_audit_ms,median_report_ms");
         for (int calls : new int[]{100_000, 1_000_000}) {
-            Path file = Files.createTempFile(Path.of("build"), "calls-", ".tsv");
+            Path file = Files.createTempFile(Path.of("src", "build"), "calls-", ".tsv");
             try {
                 generate(file, calls);
                 measure(file, calls);

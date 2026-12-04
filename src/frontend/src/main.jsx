@@ -69,7 +69,7 @@ function App() {
     setStatus('Auditing call events…');
     try {
       if (file?.name.toLowerCase().endsWith('.zip')) {
-        throw new Error('For ZIP archives, use java Build.java audit <archive.zip>. In the browser, select the call-event TSV.');
+        throw new Error('For ZIP archives, use java src/tools/Build.java audit <archive.zip>. In the browser, select the call-event TSV.');
       }
       if (file?.size > 8 * 1024 * 1024) throw new Error('File exceeds 8 MiB.');
       const result = saved

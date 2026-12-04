@@ -1,6 +1,6 @@
 # Verification matrix
 
-Run `java Build.java test` for the engine and worker and `./mvnw test` (Windows: `.\mvnw.cmd test`) for the Spring HTTP/CORS checks. Browser checks used Edge with Playwright CLI 0.1.25. Expectations come from the contract, golden TSV, or independent prefix oracle.
+Run `java src/tools/Build.java test` for the engine and worker and `./src/mvnw -f src/pom.xml test` (Windows: `.\src\mvnw.cmd -f src/pom.xml test`) for the Spring HTTP/CORS checks. Browser checks used Edge with Playwright CLI 0.1.25. Expectations come from the contract, golden TSV, or independent prefix oracle.
 
 | Condition | Expected result | Executed check | Observed |
 | --- | --- | --- | --- |

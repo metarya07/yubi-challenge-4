@@ -52,10 +52,10 @@ class MonitorTest {
     }
 
     static void check() throws Exception {
-        Path root = Files.createTempDirectory(Path.of("build"), "monitor-test-");
+        Path root = Files.createTempDirectory(Path.of("src", "build"), "monitor-test-");
         try {
             Monitor worker = new Monitor(root);
-            Path sample = Path.of("samples/calls.tsv");
+            Path sample = Path.of("tests/fixtures/calls.tsv");
             Path staged = worker.inbox.resolve("busy.part");
             Files.copy(sample, staged);
             worker.scan();

@@ -11,14 +11,14 @@ class Build {
         }
         String mode = args.length == 0 ? "demo" : args[0];
         String[] sources = switch (mode) {
-            case "demo", "audit" -> new String[]{"src/Audit.java"};
-            case "monitor" -> new String[]{"src/Audit.java", "src/Monitor.java"};
-            case "test" -> new String[]{"src/Audit.java", "tests/AuditTest.java", "src/Monitor.java", "tests/MonitorTest.java",
+            case "demo", "audit" -> new String[]{"src/backend/Audit.java"};
+            case "monitor" -> new String[]{"src/backend/Audit.java", "src/backend/Monitor.java"};
+            case "test" -> new String[]{"src/backend/Audit.java", "tests/AuditTest.java", "src/backend/Monitor.java", "tests/MonitorTest.java",
                     "tests/Benchmark.java", "tests/ContractTest.java"};
-            case "benchmark" -> new String[]{"src/Audit.java", "tests/Benchmark.java"};
+            case "benchmark" -> new String[]{"src/backend/Audit.java", "tests/Benchmark.java"};
             default -> throw new IllegalArgumentException("Expected demo, audit, monitor, test, or benchmark. Use Maven spring-boot:run for the API.");
         };
-        Path classes = Files.createDirectories(Path.of("build", "classes"));
+        Path classes = Files.createDirectories(Path.of("src", "build", "classes"));
         var compile = new ArrayList<>(java.util.List.of("-encoding", "UTF-8", "-d", classes.toString()));
         compile.addAll(Arrays.asList(sources));
         int status = ToolProvider.findFirst("javac").orElseThrow().run(System.out, System.err,
@@ -29,9 +29,9 @@ class Build {
         String javaExecutable = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString();
         var command = new ArrayList<>(java.util.List.of(javaExecutable, "-Xms128m", "-Xmx512m", "-cp", classes.toString()));
         switch (mode) {
-            case "demo" -> command.addAll(java.util.List.of("yubi.audit.Audit", "samples/calls.tsv", "samples/expected.tsv"));
+            case "demo" -> command.addAll(java.util.List.of("yubi.audit.Audit", "tests/fixtures/calls.tsv", "tests/fixtures/expected.tsv"));
             case "audit" -> {
-                if (args.length != 2) throw new IllegalArgumentException("Usage: java Build.java audit <events.tsv>");
+                if (args.length != 2) throw new IllegalArgumentException("Usage: java src/tools/Build.java audit <events.tsv>");
                 command.addAll(java.util.List.of("yubi.audit.Audit", args[1]));
             }
             case "monitor" -> {

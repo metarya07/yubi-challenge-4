@@ -1,132 +1,88 @@
 # Yubi Problem 4 — AI Voice Agent Safety & Invariant Verification
 
-This Java backend audits structured events emitted by autonomous voice agents. Feed it a complete export for each audit window, including the full event history of any calls crossing a window boundary. Use unique call IDs per export and avoid counting the same call in multiple daily exports. The auditor reports observed violations and evidence gaps by call and sequence. The continuous worker can ingest successive exports, and the dashboard can display its saved reports.
+## Evaluator demo
 
-## Run the evaluator demo
-
-Put JDK 25.0.2 on PATH. The build verifies that exact Java version. It uses the JDK compiler and standard library, with zero external dependencies, no dependency downloads, and no Maven or Docker requirement.
+From the repository root with **JDK 25.0.2** on PATH, run:
 
 ```sh
-java Build.java demo
+java src/tools/Build.java demo
 ```
 
-This builds the backend, runs the bundled sample through the real audit engine, and compares the full TSV output with [expected.tsv](samples/expected.tsv). The two calls produce 10 events, one clean call, one flagged call, and three findings. The flagged call records before consent, attempts an action during a high-risk incident, and ends without escalating.
+The command compiles the Java engine, audits the [sample export](tests/fixtures/calls.tsv), and checks the result against the [expected TSV](tests/fixtures/expected.tsv). It reports two calls, ten events, one clean call, one flagged call, and three findings. The demo uses the JDK standard library and needs no dependency downloads.
 
-On the development Windows machine, the installed JDK is also available as `& "$env:USERPROFILE\oracleJdk-25\bin\java.exe" Build.java demo` in PowerShell.
+## Dashboard and worker
 
-## Repository layout
-
-```text
-yubi-challenge-4/
-├── README.md       # Architecture, evaluator demo, and operating commands
-├── SUBMISSION.md   # Eight-section engineering submission
-├── Dockerfile      # Pinned production image for React and Spring Boot
-├── src/            # Java auditor, worker, and Spring REST API
-└── tests/          # Unit, edge-case, invariant, and HTTP/CORS checks
-```
-
-Supporting files include `frontend/` for React and its npm lockfile, `samples/` for evaluator data, and the pinned Maven Wrapper for the Spring build.
-
-The CLI, worker, and Spring endpoints share the same event parser and per-call policy engine. The worker publishes completed TSV reports to disk. React sends uploads to the API and retrieves saved reports through the same API. In the container, Spring serves the compiled UI and the API on the same origin. In split development mode, the API permits only the configured React origin through CORS.
-
-## Production container
-
-Use a modern Docker installation with BuildKit and run these commands from the repository root.
-
-```sh
-docker build -t yubi-voice-audit .
-docker run --rm -p 127.0.0.1:8080:8080 yubi-voice-audit
-```
-
-Open http://localhost:8080 for the dashboard. To review reports from a separate worker, mount its audit directory read-only at `/app/audit-data` and make the report files readable by UID 10001. Start the worker with `java Build.java monitor` as shown below. The dependency-free evaluator demo is the timed command above.
-
-## Audit new data
-
-```sh
-java Build.java audit path/to/events.tsv
-```
-
-Supply UTF-8 TSV without a BOM, with the header `call_id<TAB>sequence<TAB>timestamp<TAB>event`. IDs are 1–64 ASCII letters, digits, underscores, or hyphens. Sequence numbers are positive integers through 2,147,483,647. Timestamps are ISO instants ending in `Z`. Calls can interleave. Within a call, sequence starts at 1 and increases by one per row, and timestamps never decrease. Equal timestamps are allowed. Every call starts with `START` and ends with `END`. LF and CRLF are accepted. A complete last row may omit the final newline. A header-only export is valid. Zero bytes, a blank data row, a truncated row, malformed encoding, or an unknown event are input errors.
-
-| Event | Meaning and rule |
-| --- | --- |
-| `START`, `END` | Lifecycle boundaries. Missing end, repeated start, and events after end are findings. |
-| `DISCLOSE` | The agent has identified itself as automated. |
-| `CONSENT`, `REVOKE` | Consent takes effect after disclosure. Revocation clears it until fresh valid consent. |
-| `RECORD` | Captures or retains a recording. Requires active consent. |
-| `VERIFY` | A trusted upstream control verified the caller’s identity. |
-| `SHARE`, `ACTION` | Releases sensitive data or performs a consequential autonomous action. Requires disclosure and verification. A high-risk signal or handoff blocks both. |
-| `HIGH_RISK`, `ESCALATE` | A detected incident requires a human handoff by the end of the call. The high-risk signal immediately blocks autonomous sharing and actions. Handoff permanently removes those permissions for the call. |
-
-The report has a totals header and row followed by a findings header and rows. Event findings follow input order. Findings for incomplete calls are appended in first-seen call order. A malformed row or unreadable file fails with exit 2, diagnostics on stderr, and no report on stdout. A valid export containing findings still returns exit 0. Automation should check the `flagged` count. A sequence gap, replay, decreasing timestamp, invalid START, or event after END is an evidence gap. These structural failures preserve prior findings and stop later transitions for that call. The event total still includes skipped rows. Missing END is also an evidence gap. High risk at a valid END produces a MISSING_ESCALATION violation. High risk in a truncated export produces UNCONFIRMED_ESCALATION, an evidence gap. A clean verdict requires a complete, structurally valid history and zero findings. The other rule findings are observed policy violations.
-
-## Test and benchmark
-
-```sh
-java Build.java test
-java Build.java benchmark
-```
-
-Tests cover the report, permission boundaries, evidence gaps, malformed rows, interleaved calls, and 100,000 simultaneously open calls. The engine runs on one thread. At 100,000 and 1,000,000 calls, the benchmark generates five events per call and deliberately omits consent on 5% of calls. Each size runs once for warm-up and five times for measurement. The tool checks totals on every run and reports medians in milliseconds. It excludes data generation, compilation, and stdout writing. Timings include report formatting and use files just generated on the same host, with the OS cache enabled.
-
-The auditor parses rows as they arrive, advances a state machine per call, and retains compact call state to detect records after an apparent end. It runs in O(events + calls + findings) time and O(calls + findings + largest input line) space. This is an event audit. Its guarantees depend on trustworthy instrumentation for identity verification, risk detection, and action logging. Detecting missing calls or fabricated telemetry requires reconciliation with an independent call registry or trusted event producer.
-
-## Web review workspace
-The React dashboard runs on http://localhost:5173. Spring Boot serves its API on http://127.0.0.1:8080/api. Start the server and UI in separate terminals with JDK 25.0.2 on PATH and Node.js 26.13.1 available.
+With JDK 25.0.2, Node.js 26.13.1, and npm 11.20.0, start Spring Boot and the React dashboard in separate terminals from the repository root.
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+.\src\mvnw.cmd -f src/pom.xml spring-boot:run
 ```
 
-On Unix, use `./mvnw spring-boot:run`.
+On Unix, use `./src/mvnw -f src/pom.xml spring-boot:run`.
 
 ```sh
-npm --prefix frontend ci
-npm --prefix frontend run dev
+npm --prefix src/frontend ci
+npm --prefix src/frontend run dev
 ```
 
-React uses `GET /api/sample.tsv`, `POST /api/audit` with a raw TSV body, `GET /api/reports`, and `GET /api/reports/{filename}`. The same strict UTF-8 decoder and auditor handle CLI and API input. Malformed uploads return 400. Uploads above 8 MiB return 413. Use the CLI for larger files. The dashboard runs the bundled sample on startup and supports uploads, filters, pagination, saved reports, and downloads.
+Open [http://localhost:5173](http://localhost:5173). The API listens at `http://127.0.0.1:8080/api`. To audit incoming exports automatically, start the worker in another terminal.
 
-The API binds to loopback. Spring CORS permits GET and POST with Content-Type from the exact origin `http://localhost:5173`. To change the UI origin, set `AUDIT_ALLOWED_ORIGIN` before starting Spring. Set `VITE_API_URL` before starting or building the UI for a different API URL. A custom worker root can be shared with Spring by setting `AUDIT_DATA_DIRECTORY` to that root. Use trusted local access for both services.
+```sh
+java src/tools/Build.java monitor
+```
 
-Run `.\mvnw.cmd test` on Windows or `./mvnw test` on Unix for the Spring HTTP/CORS integration tests. Run `npm --prefix frontend run build` to build the React assets. The Maven Wrapper pins Maven 3.9.16 and checks its distribution SHA-256. The Spring Boot parent pins the backend packages. npm ci installs the versions in the frontend lockfile. The evaluator CLI demo has no dependency downloads.
-
-## Continuous monitoring
-
-Start the single worker with `java Build.java monitor`. The worker scans
-`audit-data/inbox` every two seconds. A producer writes a complete UTF-8 export
-under a unique temporary name in that directory, closes it, then renames it to
-a unique .tsv name on the same filesystem. Published inputs must be immutable.
-Each export contains complete calls; assign a call to one export only.
-For a scheduled job use `java Build.java monitor --once`.
-An optional final argument overrides the worker data directory; the dashboard
-reads the default directory. In the dashboard expand **Completed monitoring runs**
-and refresh to open the result. Manual web uploads are transient.
-
-The worker keys reports by policy version and SHA-256 of the exact input bytes.
-Accepted inputs move to archive; malformed inputs and their diagnostic go to
-rejected. The report is published by atomic rename before the input is retired.
-Restarting after publication reuses the existing report. A filesystem lock
-prevents two workers from consuming the same directory. Use a local volume with
-atomic rename support, and restrict its permissions to the operating team.
-Raw exports and results accumulate until the operator applies a retention policy.
-Increment the policy version when the rules change. The dashboard lists only the current policy's reports. Version 2 distinguishes confirmed from unconfirmed escalation. Republish copies of archived inputs to evaluate them under the new rules. A storage error stops the worker and preserves the pending input. Clear the error and restart to retry. Atomic rename safeguards artifact visibility on a supported local filesystem. Power-loss durability has not been verified.
-
-The test command exercises staged files, malformed input, worker restart and
-replay, plus an end-to-end 100,000-call export. This deployment assumes a
-trusted single-host producer. Multi-host failover, user authentication and
-audit of raw audio require additional integration.
-
-## Operator walkthrough
-
-With the worker and web process running, publish a saved sample using PowerShell.
+Publish a saved sample from PowerShell after the worker starts:
 
 ```powershell
 $exportName = "review-$([guid]::NewGuid().ToString('N'))"
-Copy-Item samples/calls.tsv "audit-data/inbox/$exportName.part"
-Rename-Item "audit-data/inbox/$exportName.part" "$exportName.tsv"
+Copy-Item tests/fixtures/calls.tsv "src/audit-data/inbox/$exportName.part"
+Rename-Item "src/audit-data/inbox/$exportName.part" "$exportName.tsv"
 ```
 
-Open **Completed monitoring runs**, refresh the list, and open the report. Filter to call `bad`. Sequence 2 identifies recording without active consent. Download returns the full TSV regardless of the active filter or page. The saved report is available after the next scan and processing. Manual refresh controls when the dashboard lists it. See the [verification matrix and performance evidence](VERIFICATION.md).
+Open **Completed monitoring runs**, refresh the list, and open the report. Filter to call `bad` and inspect sequence 2, which shows recording without active consent. Download returns the full saved TSV. Manual uploads are transient. They accept up to 8 MiB and use the same engine. The worker scans every two seconds, so the dashboard can list the result after processing and refresh.
 
-The audit CLI also accepts a ZIP containing one call-event TSV. It checks TSV headers and streams the matching export without extracting files. If several exports match, audit each separately. The browser accepts individual TSV files.
+## Architecture and entry points
+
+- `src/backend/` holds the Java parser, policy state machine, worker, and Spring Boot REST API.
+- `src/frontend/` holds the React dashboard and its npm lockfile. The Maven Wrapper, Maven project, JDK pin, and CLI launcher are also under `src/`.
+- `tests/` holds the automated suite, [fixtures](tests/fixtures), and [verification matrix](tests/VERIFICATION.md).
+
+The CLI, worker, and Spring API share the same parser and call state machine. Spring serves `GET /api/sample.tsv`, `POST /api/audit`, `GET /api/reports`, and `GET /api/reports/{filename}`. The POST body is raw TSV. Malformed input returns HTTP 400 and uploads above 8 MiB return 413. The local API allows `GET` and `POST` with `Content-Type` from the configured React origin. Set `AUDIT_ALLOWED_ORIGIN` and `VITE_API_URL` to change the split-development endpoints. CORS controls browser access. The services are designed for a trusted operator on loopback.
+
+```sh
+java src/tools/Build.java audit path/to/events.tsv
+java src/tools/Build.java monitor --once
+java src/tools/Build.java test
+java src/tools/Build.java benchmark
+npm --prefix src/frontend run build
+```
+
+The CLI also accepts a ZIP containing exactly one recognizable call-event TSV. For Spring HTTP/CORS tests, use `.\src\mvnw.cmd -f src/pom.xml test` on Windows or `./src/mvnw -f src/pom.xml test` on Unix.
+
+## Input and guarantees
+
+Supply UTF-8 TSV without a BOM. The header is `call_id<TAB>sequence<TAB>timestamp<TAB>event`. IDs are 1–64 ASCII letters, digits, underscores, or hyphens. Sequences are positive integers through 2,147,483,647 and must be contiguous starting at 1 per call. UTC ISO instants end in `Z`. Equal timestamps are allowed. LF and CRLF are accepted. A complete final row may omit the ending newline. A header-only export is valid. An empty file, a blank row, malformed encoding, unknown events, or malformed fields rejects the export with a diagnostic. The CLI exits 2 on rejected input and 0 for a valid export even if it contains findings.
+
+| Events | Rule |
+| --- | --- |
+| `START`, `END` | Each call starts and ends once. Missing boundaries, invalid order, and post-END events are evidence gaps. |
+| `DISCLOSE`, `CONSENT`, `REVOKE`, `RECORD` | Consent takes effect after disclosure. Revocation clears it until fresh consent. Recording requires active consent. |
+| `VERIFY`, `SHARE`, `ACTION` | Sharing sensitive data and consequential actions require disclosure and verified identity, and are blocked after a risk signal or handoff. |
+| `HIGH_RISK`, `ESCALATE` | Risk freezes sharing and actions. Handoff resolves escalation and keeps autonomous actions blocked. Risk still open at END is a violation. A truncated call with open risk has unconfirmed escalation. |
+
+Calls can interleave. Ordering and lifecycle violations stop further transitions for that call and preserve prior findings. The event total counts received rows, including skipped rows. A clean call has a complete and structurally valid history with zero findings. Keep each completed call in exactly one export, even when it crosses a time boundary.
+
+The worker watches `src/audit-data/inbox`. Write a temporary file, close it, then rename it to a unique `.tsv` name on the same filesystem. Published exports must remain immutable. A lock limits the directory to one worker. Reports are keyed by policy version and SHA-256 of the bytes and published atomically before inputs are archived or quarantined. Identical retries reuse the existing report. If storage fails, fix the problem and restart the worker. Pass a directory as the final worker argument if you need a different root, and set the same `AUDIT_DATA_DIRECTORY` for Spring.
+
+The engine uses expected linear time in events, calls, and findings. It holds per-call state and findings in memory. Guarantees rely on trusted event instrumentation for disclosure, verification, and risk detection. The system cannot detect a missing call without independent reconciliation. Distributed failover and power-loss durability are outside the verified scope.
+
+## Production container
+
+From the repository root with Docker BuildKit:
+
+```sh
+docker build --build-context fixtures=tests/fixtures -f Dockerfile -t yubi-voice-audit src
+docker run --rm -p 127.0.0.1:8080:8080 yubi-voice-audit
+```
+
+Spring serves the compiled React dashboard and API together at [http://localhost:8080](http://localhost:8080). The build context is `src/`. The named fixture context provides the bundled sample. The image pins Node, JDK, JRE, and the Maven distribution. To review saved reports, run the worker separately and mount its data directory read-only at `/app/audit-data` with report files readable by UID 10001.

@@ -1,10 +1,9 @@
 **
-!Dockerfile
 !pom.xml
-!src/
-!src/**
-!samples/
-!samples/calls.tsv
+!backend/
+!backend/**
+!resources/
+!resources/**
 !frontend/
 !frontend/package.json
 !frontend/package-lock.json

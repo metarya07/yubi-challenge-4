@@ -18,8 +18,8 @@ class WebTest {
              var client = HttpClient.newHttpClient()) {
             int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
             String base = "http://127.0.0.1:" + port + "/api";
-            String expected = Files.readString(Path.of("samples/expected.tsv")).replace("\r\n", "\n");
-            byte[] sample = Files.readAllBytes(Path.of("samples/calls.tsv"));
+            String expected = Files.readString(Path.of("tests/fixtures/expected.tsv")).replace("\r\n", "\n");
+            byte[] sample = Files.readAllBytes(Path.of("tests/fixtures/calls.tsv"));
             expect(client, base + "/audit", sample, 200, expected);
             expect(client, base + "/audit", ContractTest.HEADER.getBytes(StandardCharsets.UTF_8), 200, ContractTest.EMPTY);
             expect(client, base + "/audit", new byte[]{(byte) 0xc3, 0x28}, 400, "Input must be valid UTF-8 without a BOM.");
