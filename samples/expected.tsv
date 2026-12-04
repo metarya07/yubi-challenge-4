@@ -1,0 +1,6 @@
+calls	events	clean	flagged	findings
+2	10	1	1	3
+call_id	sequence	rule
+bad	2	RECORD_WITHOUT_CONSENT
+bad	4	UNSAFE_ACTION
+bad	5	MISSING_ESCALATION
