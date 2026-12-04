@@ -14,6 +14,32 @@ This builds the backend, runs the bundled sample through the real audit engine, 
 
 On the development Windows machine, the installed JDK is also available as `& "$env:USERPROFILE\oracleJdk-25\bin\java.exe" Build.java demo` in PowerShell.
 
+## Repository layout
+
+```text
+yubi-challenge-4/
+├── README.md       # Architecture, evaluator demo, and operating commands
+├── SUBMISSION.md   # Eight-section engineering submission
+├── Dockerfile      # Pinned production image for React and Spring Boot
+├── src/            # Java auditor, worker, and Spring REST API
+└── tests/          # Unit, edge-case, invariant, and HTTP/CORS checks
+```
+
+Supporting files include `frontend/` for React and its npm lockfile, `samples/` for evaluator data, and the pinned Maven Wrapper for the Spring build.
+
+The CLI, worker, and Spring endpoints share the same event parser and per-call policy engine. The worker publishes completed TSV reports to disk. React sends uploads to the API and retrieves saved reports through the same API. In the container, Spring serves the compiled UI and the API on the same origin. In split development mode, the API permits only the configured React origin through CORS.
+
+## Production container
+
+Use a modern Docker installation with BuildKit and run these commands from the repository root.
+
+```sh
+docker build -t yubi-voice-audit .
+docker run --rm -p 127.0.0.1:8080:8080 yubi-voice-audit
+```
+
+Open http://localhost:8080 for the dashboard. To review reports from a separate worker, mount its audit directory read-only at `/app/audit-data` and make the report files readable by UID 10001. Start the worker with `java Build.java monitor` as shown below. The dependency-free evaluator demo is the timed command above.
+
 ## Audit new data
 
 ```sh
