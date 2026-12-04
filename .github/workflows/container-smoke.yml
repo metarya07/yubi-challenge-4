@@ -1,0 +1,50 @@
+name: Verify submission container
+
+on:
+  push:
+    branches: [verify-container-636d1fe]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CANDIDATE: 636d1fe9ac211819c75d6f796b68f10328ae188f
+    steps:
+      - name: Check out the exact public submission
+        shell: bash
+        run: |
+          git init candidate
+          git -C candidate remote add origin https://github.com/metarya07/yubi-challenge-4.git
+          git -C candidate fetch --depth 1 origin "$CANDIDATE"
+          git -C candidate checkout --detach FETCH_HEAD
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
+          test -z "$(git -C candidate status --porcelain)"
+          docker version
+          docker buildx version
+      - name: Build and start the container, then compare the sample
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          docker build --pull --no-cache --build-context fixtures=tests/fixtures -f Dockerfile -t yubi-voice-audit src
+          printf 'Image built in %s seconds\n' "$((SECONDS - start))"
+          id=$(docker run -d -p 127.0.0.1::8080 yubi-voice-audit)
+          trap 'docker logs "$id" >&2; docker rm -f "$id" >/dev/null' EXIT
+          port=$(docker port "$id" 8080/tcp | sed 's/.*://')
+          base="http://127.0.0.1:$port"
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 2 "$base/" > "$RUNNER_TEMP/yubi-index.html"; then break; fi
+            sleep 1
+          done
+          grep -q 'Call audit workspace\|Voice assurance' "$RUNNER_TEMP/yubi-index.html"
+          curl -fsS "$base/api/sample.tsv" > "$RUNNER_TEMP/yubi-calls.tsv"
+          diff -u tests/fixtures/calls.tsv "$RUNNER_TEMP/yubi-calls.tsv"
+          curl -fsS -H 'Content-Type: text/tab-separated-values' --data-binary @"$RUNNER_TEMP/yubi-calls.tsv" "$base/api/audit" > "$RUNNER_TEMP/yubi-result.tsv"
+          diff -u tests/fixtures/expected.tsv "$RUNNER_TEMP/yubi-result.tsv"
+          cat "$RUNNER_TEMP/yubi-result.tsv"
+          printf 'Fresh container passed bundled sample, elapsed %s seconds\n' "$((SECONDS - start))"
